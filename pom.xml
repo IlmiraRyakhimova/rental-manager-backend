@@ -16,6 +16,7 @@
     <packaging>pom</packaging>
 
     <modules>
+        <module>common-events</module>
         <module>controller-logging-spring-boot-starter</module>
         <module>main-service</module>
     </modules>
