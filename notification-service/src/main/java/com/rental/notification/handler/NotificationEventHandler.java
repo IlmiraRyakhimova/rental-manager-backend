@@ -22,7 +22,7 @@ public class NotificationEventHandler {
     @Transactional
     public void handle(String messageId, String eventType, String payload) {
         if (processedMessageRepository.markProcessed(messageId) == 0) {
-            log.info("Сообщение {} является дублем", messageId);
+            log.info("Сообщение {} является дублем, оно уже обработано, пропускаю", messageId);
             return;
         }
         switch (eventType) {
@@ -30,9 +30,8 @@ public class NotificationEventHandler {
             case EventContract.PASSWORD_RESET_REQUESTED -> onPasswordResetEvent(read(payload, PasswordResetRequested.class));
             case EventContract.OWNER_ACCOUNT_CREATED -> onOwnerAccountCreated(read(payload, OwnerAccountCreated.class));
             case EventContract.BOOKING_CONFIRMED -> onBookingConfirmed(read(payload, BookingConfirmed.class));
-            default -> {
-                log.warn("Неизвестный тип события: {}", eventType);
-            }
+            default -> log.warn("Неизвестный тип события: {}", eventType);
+
         }
     }
 
