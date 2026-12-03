@@ -2,10 +2,8 @@ package com.rental.manager.service.queue;
 
 import com.rental.manager.IntegrationTestBase;
 import com.rental.manager.dto.requestdto.EmailTaskRequestDto;
-import com.rental.manager.service.EmailService;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.test.context.bean.override.mockito.MockitoBean;
 
 import static org.mockito.Mockito.timeout;
 import static org.mockito.Mockito.verify;

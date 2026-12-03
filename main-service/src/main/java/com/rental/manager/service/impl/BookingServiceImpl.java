@@ -116,7 +116,6 @@ public class BookingServiceImpl implements BookingService {
         }
     }
 
-    /** Переносит заполненные данные (паспорт, контакты) из формы на уже существующего гостя. */
     private void mergeGuestData(Guest existing, Guest incoming) {
         if (incoming.getName() != null && !incoming.getName().isBlank()) {
             existing.setName(incoming.getName());
