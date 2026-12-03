@@ -7,7 +7,7 @@ import java.util.List;
 import java.util.UUID;
 
 @Repository
-public interface OutboxMessageRepository extends JpaRepository<OutboxMessage, UUID> {
+public interface OutboxEventRepository extends JpaRepository<OutboxEvent, UUID> {
 
-    List<OutboxMessage> findTop100ByPublishedAtIsNullOrderByCreatedAtAsc();
+    List<OutboxEvent> findTop100BySentAtIsNullOrderByCreatedAtAsc();
 }

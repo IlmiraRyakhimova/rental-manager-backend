@@ -1,8 +1,9 @@
 package com.rental.manager.service.impl;
 
+import com.rental.events.EventContract;
+import com.rental.events.OwnerAccountCreated;
 import com.rental.manager.dto.requestdto.ApartmentPatchRequestDto;
 import com.rental.manager.dto.requestdto.ApartmentRequestDto;
-import com.rental.manager.dto.requestdto.EmailTaskRequestDto;
 import com.rental.manager.dto.responsedto.ApartmentResponseDto;
 import com.rental.manager.entities.User;
 import com.rental.manager.entities.Address;
@@ -11,14 +12,14 @@ import com.rental.manager.entities.enums.UserRole;
 import com.rental.manager.mappers.AddressMapper;
 import com.rental.manager.mappers.ApartmentMapper;
 import com.rental.manager.mappers.UserMapper;
+import com.rental.manager.outbox.OutboxWriter;
 import com.rental.manager.repository.AddressRepository;
 import com.rental.manager.repository.ApartmentRepository;
 import com.rental.manager.repository.UserRepository;
+import com.rental.manager.security.auth.TokenService;
 import com.rental.manager.service.AddressService;
 import com.rental.manager.service.ApartmentService;
 import com.rental.manager.service.UserService;
-import com.rental.manager.service.queue.EmailQueueProducer;
-import com.rental.manager.service.queue.EmailTaskType;
 import jakarta.persistence.EntityNotFoundException;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.core.context.SecurityContextHolder;
@@ -27,6 +28,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
+import java.time.Duration;
 import java.util.List;
 import java.util.UUID;
 
@@ -46,8 +48,8 @@ public class ApartmentServiceImpl implements ApartmentService {
     private final AddressRepository addressRepository;
     private final AddressService addressService;
     private final UserService userService;
-    private final  EmailQueueProducer emailQueueProducer;
-
+    private final TokenService tokenService;
+    private final OutboxWriter outboxWriter;
     @Override
     @Transactional
     public ApartmentResponseDto createApartment(ApartmentRequestDto request) {
@@ -79,20 +81,19 @@ public class ApartmentServiceImpl implements ApartmentService {
             owner.setPassword(passwordEncoder.encode(ownerPassword));
             owner.setRole(UserRole.OWNER);
             owner.setEmailVerified(false);
-            apartment.setOwner(userRepository.save(owner));
-            EmailTaskRequestDto credDto = EmailTaskRequestDto.builder()
-                    .to(owner.getEmail())
-                    .ownerName(owner.getName())
-                    .ownerPassword(ownerPassword)
-                    .taskType(EmailTaskType.OWNER_CREDENTIALS)
-                    .build();
-            emailQueueProducer.enqueueEmailTask(credDto);
+            User savedOwner = userRepository.save(owner);
+            apartment.setOwner(savedOwner);
 
-            EmailTaskRequestDto verifyDto = EmailTaskRequestDto.builder()
-                    .to(owner.getEmail())
-                    .taskType(EmailTaskType.EMAIL_VERIFICATION)
-                    .build();
-            emailQueueProducer.enqueueEmailTask(verifyDto);
+            String link = tokenService.createPasswordResetLink(savedOwner, Duration.ofDays(3));
+            outboxWriter.write(
+                    EventContract.USER_AGGREGATE,
+                    savedOwner.getId().toString(),
+                    EventContract.OWNER_ACCOUNT_CREATED,
+                    new OwnerAccountCreated(savedOwner.getId().toString(), savedOwner.getEmail(), savedOwner.getName(), link)
+            );
+
+
+
         }
     }
 
@@ -161,8 +162,6 @@ public class ApartmentServiceImpl implements ApartmentService {
         Apartment apartment = apartmentRepository.findById(id)
                 .orElseThrow(() -> new EntityNotFoundException(ENTITY_NOT_FOUND_MSG + id));
 
-        // Владельца и адрес обновляем на существующих сущностях,
-        // а не подменяем их новыми (несохранёнными) объектами
         if (request.getOwner() != null) {
             User newOwner = userMapper.toEntity(request.getOwner());
             User currentOwner = apartment.getOwner();

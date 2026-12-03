@@ -8,6 +8,9 @@ public final class EventContract {
     public static final String USER_EVENTS_TOPIC = "user-events";
     public static final String BOOKING_EVENTS_TOPIC = "booking-events";
 
+    public static final String USER_AGGREGATE = "User";
+    public static final String BOOKING_AGGREGATE = "Booking";
+
     public static final String MESSAGE_ID_HEADER = "message-id";
     public static final String EVENT_TYPE_HEADER = "event-type";
 

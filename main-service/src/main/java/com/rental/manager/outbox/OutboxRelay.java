@@ -1,6 +1,6 @@
 package com.rental.manager.outbox;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
+import com.rental.events.EventContract;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.kafka.clients.producer.ProducerRecord;
@@ -18,37 +18,37 @@ import java.util.concurrent.TimeUnit;
 @RequiredArgsConstructor
 public class OutboxRelay {
 
-    public static final String MESSAGE_ID_HEADER = "messageId";
 
-    private final OutboxMessageRepository repository;
-    private final KafkaTemplate<String, Object> kafkaTemplate;
-    private final ObjectMapper objectMapper;
+    private final OutboxEventRepository repository;
+    private final KafkaTemplate<String, String> kafkaTemplate;
 
     @Scheduled(fixedDelayString = "${app.outbox.poll-interval-ms:1000}")
     @Transactional
     public void publishPending() {
-        List<OutboxMessage> batch = repository.findTop100ByPublishedAtIsNullOrderByCreatedAtAsc();
+        List<OutboxEvent> batch = repository.findTop100BySentAtIsNullOrderByCreatedAtAsc();
 
-        for (OutboxMessage message : batch) {
+        for (OutboxEvent event : batch) {
             try {
-                Object payload = objectMapper.readValue(message.getPayload(), Class.forName(message.getPayloadType()));
+                String topic = event.getAggregateType().toLowerCase() + "-events";
+                ProducerRecord<String, String> record =
+                        new ProducerRecord<>(topic, event.getAggregateId(), event.getPayload());
 
-                ProducerRecord<String, Object> record =
-                        new ProducerRecord<>(message.getTopic(), message.getMessageKey(), payload);
-                record.headers().add(MESSAGE_ID_HEADER, message.getId().toString().getBytes(StandardCharsets.UTF_8));
-
+                record.headers().add(EventContract.MESSAGE_ID_HEADER,
+                        event.getId().toString().getBytes(StandardCharsets.UTF_8));
+                record.headers().add(EventContract.EVENT_TYPE_HEADER,
+                        event.getEventType().getBytes(StandardCharsets.UTF_8));
                 kafkaTemplate.send(record).get(10, TimeUnit.SECONDS);
-                message.markPublished();
+                event.markSent();
 
-                log.info("Outbox-сообщение {} отправлено в {}", message.getId(), message.getTopic());
+                log.info("Outbox-событие {} отправлено в {}", event.getEventType(), topic);
 
             } catch (InterruptedException e) {
                 Thread.currentThread().interrupt();
                 log.warn("Отправка outbox прервана: приложение останавливается");
                 return;
             } catch (Exception e) {
-                log.warn("Не удалось отправить outbox-сообщение {}: {}. Повторю на следующем цикле.",
-                        message.getId(), e.getMessage());
+                log.warn("Не удалось отправить outbox-событие {}: {}. Повторю на следующем цикле.",
+                        event.getId(), e.getMessage());
                 break;
             }
         }

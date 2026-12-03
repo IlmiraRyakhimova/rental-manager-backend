@@ -10,5 +10,11 @@ public interface AuthService {
     AuthResponseDto signIn(SignInRequestDto request);
     AuthResponseDto refreshAccessToken(RefreshTokenDTO refreshTokenDTO);
     void logOut();
+    void resendVerificationEmail(String email);
+    void forgotPassword(String email);
+    void resendOwnerCredentials(String email);
+    String resetPassword(String resetToken, String newPassword);
+    String verifyEmail(String token);
+
 
 }

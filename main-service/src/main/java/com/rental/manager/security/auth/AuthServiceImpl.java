@@ -1,17 +1,26 @@
 package com.rental.manager.security.auth;
 
-import com.rental.manager.dto.requestdto.EmailTaskRequestDto;
+import com.rental.events.EventContract;
+import com.rental.events.OwnerAccountCreated;
+import com.rental.events.PasswordResetRequested;
+import com.rental.events.UserRegistered;
 import com.rental.manager.dto.requestdto.SignInRequestDto;
 import com.rental.manager.dto.requestdto.SignUpRequestDto;
 import com.rental.manager.dto.responsedto.AuthResponseDto;
+import com.rental.manager.entities.EmailVerificationToken;
+import com.rental.manager.entities.PasswordResetToken;
 import com.rental.manager.entities.User;
+import com.rental.manager.entities.enums.UserRole;
+import com.rental.manager.outbox.OutboxWriter;
+import com.rental.manager.repository.EmailVerificationTokenRepository;
+import com.rental.manager.repository.PasswordResetTokenRepository;
 import com.rental.manager.repository.UserRepository;
 import com.rental.manager.security.jwt.JwtService;
 import com.rental.manager.security.jwt.dto.JwtDTO;
 import com.rental.manager.security.jwt.dto.RefreshTokenDTO;
-import com.rental.manager.service.queue.EmailQueueProducer;
-import com.rental.manager.service.queue.EmailTaskType;
+import jakarta.persistence.EntityNotFoundException;
 import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.security.core.context.SecurityContextHolder;
@@ -19,15 +28,23 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.Duration;
+
 @Service
 @RequiredArgsConstructor
 public class AuthServiceImpl implements AuthService {
 
     private final UserRepository userRepository;
+    private final PasswordResetTokenRepository passwordResetTokenRepository;
+    private final EmailVerificationTokenRepository emailVerificationTokenRepository;
     private final JwtService jwtService;
 
     private final PasswordEncoder passwordEncoder;
-    private final EmailQueueProducer emailQueueProducer;
+    private final TokenService tokenService;
+    private final OutboxWriter outboxWriter;
+
+    @Value("${app.frontend.url}")
+    private String frontendUrl;
 
     @Override
     @Transactional
@@ -43,12 +60,14 @@ public class AuthServiceImpl implements AuthService {
         user.setPassword(passwordEncoder.encode(request.getPassword()));
         userRepository.save(user);
 
-        EmailTaskRequestDto verifyDto = EmailTaskRequestDto.builder()
-                .to(user.getEmail())
-                .taskType(EmailTaskType.EMAIL_VERIFICATION)
-                .build();
+        String link = tokenService.createVerificationLink(user);
 
-        emailQueueProducer.enqueueEmailTask(verifyDto);
+        outboxWriter.write(
+                EventContract.USER_AGGREGATE,
+                user.getId().toString(),
+                EventContract.USER_REGISTERED,
+                new UserRegistered(user.getId().toString(), user.getEmail(), user.getName(), link)
+        );
 
         AuthResponseDto response = new AuthResponseDto();
         response.setName(user.getName());
@@ -122,5 +141,126 @@ public class AuthServiceImpl implements AuthService {
             user.setRefreshTokenHash(null);
             userRepository.save(user);
         }
+    }
+
+    private User findUserOrThrow(String email) {
+        User user = userRepository.findByEmail(email);
+        if (user == null) {
+            throw new EntityNotFoundException("Пользователь не найден: " + email);
+        }
+        return user;
+    }
+
+    @Override
+    @Transactional
+    public void resendVerificationEmail(String email) {
+        User user = findUserOrThrow(email);
+        if (user.isEmailVerified()) {
+            throw new IllegalArgumentException("Email уже подтвержден");
+        }
+
+        String link = tokenService.createVerificationLink(user);
+
+        outboxWriter.write(
+                EventContract.USER_AGGREGATE,
+                user.getId().toString(),
+                EventContract.USER_REGISTERED,
+                new UserRegistered(user.getId().toString(), user.getEmail(), user.getName(), link)
+        );
+
+    }
+
+    @Override
+    @Transactional
+    public void forgotPassword(String email) {
+        User user = findUserOrThrow(email);
+        if (!user.isEmailVerified()) {
+            throw new IllegalArgumentException("Сначала подтвердите email");
+        }
+
+        String link = tokenService.createPasswordResetLink(user, Duration.ofMinutes(30));
+
+        outboxWriter.write(
+                EventContract.USER_AGGREGATE,
+                user.getId().toString(),
+                EventContract.PASSWORD_RESET_REQUESTED,
+                new PasswordResetRequested(user.getId().toString(), user.getEmail(), user.getName(), link)
+        );
+    }
+
+    @Override
+    @Transactional
+    public void resendOwnerCredentials(String email) {
+        User user = findUserOrThrow(email);
+        if (user.getRole() != UserRole.OWNER) {
+            throw new IllegalArgumentException("Пользователь должен быть собственником");
+        }
+
+        String link = tokenService.createPasswordResetLink(user, Duration.ofDays(3));
+
+        outboxWriter.write(
+                EventContract.USER_AGGREGATE,
+                user.getId().toString(),
+                EventContract.OWNER_ACCOUNT_CREATED,
+                new OwnerAccountCreated(user.getId().toString(), user.getEmail(), user.getName(), link)
+        );
+    }
+
+
+    @Override
+    @Transactional
+    public String resetPassword(String resetToken, String newPassword) {
+        PasswordResetToken passwordResetToken = passwordResetTokenRepository.findByToken(resetToken);
+        if (passwordResetToken == null) {
+            throw new IllegalArgumentException("Токен сброса пароля уже использован");
+        }
+
+        if(passwordResetToken.isExpired()) {
+            throw new IllegalArgumentException("Токен сброса пароля истек");
+        }
+
+        User user = passwordResetToken.getUser();
+        user.setPassword(passwordEncoder.encode(newPassword));
+
+        user.setEmailVerified(true);
+
+        userRepository.save(user);
+        passwordResetTokenRepository.delete(passwordResetToken);
+
+        return String.format("%s/auth/reset-success?email=%s&name=%s",
+                frontendUrl,
+                user.getEmail(),
+                user.getName());
+    }
+
+    @Override
+    @Transactional
+    public String verifyEmail(String token) {
+        EmailVerificationToken verificationToken = emailVerificationTokenRepository.findByToken(token);
+        if (verificationToken == null) {
+            throw new IllegalArgumentException("Токен подтверждения email уже использован");
+        }
+
+
+        if(verificationToken.isExpired()) {
+            throw new IllegalArgumentException("Токен подтверждения email истек");
+        }
+
+        User user = verificationToken.getUser();
+        user.setEmailVerified(true);
+
+        JwtDTO jwtDto = jwtService.generateAuthToken(user.getEmail());
+        user.setRefreshTokenHash(jwtService.hashRefreshToken(jwtDto.getRefreshToken()));
+
+        userRepository.save(user);
+        emailVerificationTokenRepository.delete(verificationToken);
+
+        return String.format("%s/auth/verified?accessToken=%s&refreshToken=%s&email=%s&name=%s&role=%s",
+                frontendUrl,
+                jwtDto.getToken(),
+                jwtDto.getRefreshToken(),
+                user.getEmail(),
+                user.getName(),
+                user.getRole().name());
     }
 }
