@@ -3,6 +3,7 @@ package com.rental.geocoding.service;
 
 import com.rental.geocoding.dto.AddressSuggestionDto;
 import com.rental.geocoding.dto.GeocodingResponseDto;
+import com.rental.geocoding.exception.GeocodingUnavailableException;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.ParameterizedTypeReference;
@@ -46,38 +47,29 @@ public class GeocodingService {
             return List.of();
         }
 
-        try {
-            List<GeocodingResponseDto> results = webClient.get()
-                    .uri(uriBuilder -> uriBuilder
-                            .path("/search")
-                            .queryParam("q", query)
-                            .queryParam("format", "json")
-                            .queryParam("addressdetails", "1")
-                            .queryParam("limit", "10")
-                            .queryParam("accept-language", language)
-                            .build())
-                    .header("User-Agent", userAgent)
-                    .retrieve()
-                    .bodyToMono(new ParameterizedTypeReference<List<GeocodingResponseDto>>() {})
-                    .timeout(Duration.ofSeconds(5))
-                    .onErrorResume(e -> {
-                        log.error("Error searching address: {}", e.getMessage());
-                        return Mono.just(List.of());
-                    })
-                    .block();
+        List<GeocodingResponseDto> results = webClient.get()
+                .uri(uriBuilder -> uriBuilder
+                        .path("/search")
+                        .queryParam("q", query)
+                        .queryParam("format", "json")
+                        .queryParam("addressdetails", "1")
+                        .queryParam("limit", "10")
+                        .queryParam("accept-language", language)
+                        .build())
+                .header("User-Agent", userAgent)
+                .retrieve()
+                .bodyToMono(new ParameterizedTypeReference<List<GeocodingResponseDto>>() {})
+                .timeout(Duration.ofSeconds(5))
+                .onErrorMap(e -> new GeocodingUnavailableException("Сервис геокодинга недоступен", e))
+                .block();
 
-            if (results == null) {
-                return List.of();
-            }
-
-            return results.stream()
-                    .map(this::mapToSuggestion)
-                    .collect(Collectors.toList());
-
-        } catch (Exception e) {
-            log.error("Error during geocoding search", e);
+        if (results == null) {
             return List.of();
         }
+
+        return results.stream()
+                .map(this::mapToSuggestion)
+                .collect(Collectors.toList());
     }
 
 
@@ -86,32 +78,24 @@ public class GeocodingService {
             return null;
         }
 
-        try {
-            GeocodingResponseDto result = webClient.get()
-                    .uri(uriBuilder -> uriBuilder
-                            .path("/reverse")
-                            .queryParam("lat", latitude)
-                            .queryParam("lon", longitude)
-                            .queryParam("format", "json")
-                            .queryParam("addressdetails", "1")
-                            .queryParam("accept-language", language)
-                            .build())
-                    .header("User-Agent", userAgent)
-                    .retrieve()
-                    .bodyToMono(GeocodingResponseDto.class)
-                    .timeout(Duration.ofSeconds(5))
-                    .onErrorResume(e -> {
-                        log.error("Error in reverse geocoding: {}", e.getMessage());
-                        return Mono.empty();
-                    })
-                    .block();
 
-            return result != null ? mapToSuggestion(result) : null;
+        GeocodingResponseDto result = webClient.get()
+                .uri(uriBuilder -> uriBuilder
+                        .path("/reverse")
+                        .queryParam("lat", latitude)
+                        .queryParam("lon", longitude)
+                        .queryParam("format", "json")
+                        .queryParam("addressdetails", "1")
+                        .queryParam("accept-language", language)
+                        .build())
+                .header("User-Agent", userAgent)
+                .retrieve()
+                .bodyToMono(GeocodingResponseDto.class)
+                .timeout(Duration.ofSeconds(5))
+                .onErrorMap(e -> new GeocodingUnavailableException("Сервис геокодинга недоступен", e))
+                .block();
 
-        } catch (Exception e) {
-            log.error("Error during reverse geocoding", e);
-            return null;
-        }
+        return result != null ? mapToSuggestion(result) : null;
     }
 
 
