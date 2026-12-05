@@ -7,8 +7,7 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.test.web.servlet.MockMvc;
 
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
 
 @SpringBootTest(properties = "geocoding.nominatim.url=http://localhost:1")
@@ -37,5 +36,23 @@ class GeocodingControllerIntegrationTest {
         mockMvc.perform(get("/api/geocoding/search").param("q", " "))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$").isEmpty());
+    }
+
+    @Test
+    void allowedOriginGetsCorsHeader() throws Exception {
+        mockMvc.perform(get("/api/geocoding/search")
+                        .param("q", " ")
+                        .header("Origin", "http://localhost:5173"))
+                .andExpect(status().isOk())
+                .andExpect(header().string("Access-Control-Allow-Origin", "http://localhost:5173"));
+    }
+
+    @Test
+    void unknownOriginIsRejected() throws Exception {
+        mockMvc.perform(get("/api/geocoding/search")
+                        .param("q", " ")
+                        .header("Origin", "http://evil.example.com"))
+                .andExpect(status().isForbidden())
+                .andExpect(header().doesNotExist("Access-Control-Allow-Origin"));
     }
 }
