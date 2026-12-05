@@ -1,0 +1,21 @@
+server:
+  port: 8082
+
+spring:
+  application:
+    name: geocoding-service
+
+geocoding:
+  nominatim:
+    url: https://nominatim.openstreetmap.org
+    user-agent: RentalManagerApp/1.0
+    language: en
+
+app:
+  cors:
+    allowed-origins:
+      - http://localhost:5173
+      - http://localhost:3000
+      - http://localhost
+      - https://managerrent.com
+      - https://www.managerrent.com
