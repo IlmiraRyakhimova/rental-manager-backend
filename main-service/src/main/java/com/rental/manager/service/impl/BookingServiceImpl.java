@@ -1,5 +1,7 @@
 package com.rental.manager.service.impl;
 
+import com.rental.events.BookingConfirmed;
+import com.rental.events.EventContract;
 import com.rental.manager.dto.requestdto.*;
 import com.rental.manager.dto.responsedto.BookingResponseDto;
 import com.rental.manager.entities.Booking;
@@ -10,12 +12,11 @@ import com.rental.manager.entities.enums.BookingStatus;
 import com.rental.manager.entities.enums.PaymentStatus;
 import com.rental.manager.mappers.BookingMapper;
 import com.rental.manager.mappers.GuestMapper;
+import com.rental.manager.outbox.OutboxWriter;
 import com.rental.manager.repository.ApartmentRepository;
 import com.rental.manager.repository.BookingRepository;
 import com.rental.manager.repository.GuestRepository;
 import com.rental.manager.service.BookingService;
-import com.rental.manager.service.queue.EmailQueueProducer;
-import com.rental.manager.service.queue.EmailTaskType;
 import jakarta.persistence.EntityNotFoundException;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -38,8 +39,7 @@ public class BookingServiceImpl implements BookingService {
     private final GuestRepository guestRepository;
     private final BookingMapper mapper;
     private final GuestMapper guestMapper;
-    private final EmailQueueProducer emailQueueProducer;
-
+    private final OutboxWriter outboxWriter;
     @Override
     @Transactional
     public BookingResponseDto createBooking(BookingRequestDto request) {
@@ -177,34 +177,21 @@ public class BookingServiceImpl implements BookingService {
         if (request.getBookingStatus() == BookingStatus.CONFIRMED) {
             String guestEmail = savedBooking.getMainGuest() != null ? savedBooking.getMainGuest().getEmail() : null;
             String guestName = savedBooking.getMainGuest() != null ? savedBooking.getMainGuest().getName() : null;
+            User owner = savedBooking.getApartment().getOwner();
+            String ownerName = owner != null ? owner.getName() : null;
+            String ownerEmail = owner != null ? owner.getEmail() : null;
             String bookingCode = savedBooking.getBookingCode();
             BigDecimal price = savedBooking.getTotalPrice();
-            if (guestEmail != null && !guestEmail.isBlank()) {
-                EmailTaskRequestDto guestDto = EmailTaskRequestDto.builder()
-                        .to(guestEmail)
-                        .guestName(guestName)
-                        .bookingCode(bookingCode)
-                        .checkIn(savedBooking.getCheckInDate())
-                        .checkOut(savedBooking.getCheckOutDate())
-                        .price(price)
-                        .taskType(EmailTaskType.BOOKING_INFO_TO_GUEST)
-                        .build();
-                emailQueueProducer.enqueueEmailTask(guestDto);
-            }
-            User owner = savedBooking.getApartment().getOwner();
-            if (owner != null && owner.getEmail() != null && !owner.getEmail().isBlank()) {
-                EmailTaskRequestDto ownerDto = EmailTaskRequestDto.builder()
-                        .to(owner.getEmail())
-                        .ownerName(owner.getName())
-                        .guestName(guestName)
-                        .bookingCode(bookingCode)
-                        .checkIn(savedBooking.getCheckInDate())
-                        .checkOut(savedBooking.getCheckOutDate())
-                        .price(price)
-                        .taskType(EmailTaskType.BOOKING_INFO_TO_OWNER)
-                        .build();
-                emailQueueProducer.enqueueEmailTask(ownerDto);
-            }
+            LocalDate checkIn = savedBooking.getCheckInDate();
+            LocalDate checkOut = savedBooking.getCheckOutDate();
+
+            outboxWriter.write(
+                    EventContract.BOOKING_AGGREGATE,
+                    savedBooking.getId().toString(),
+                    EventContract.BOOKING_CONFIRMED,
+                    new BookingConfirmed(savedBooking.getId().toString(), bookingCode, checkIn, checkOut, price, guestName, guestEmail, ownerName, ownerEmail)
+            );
+
         }
         return mapper.toDto(savedBooking);
     }

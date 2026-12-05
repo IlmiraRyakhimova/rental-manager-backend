@@ -3,6 +3,7 @@ package com.rental.manager.dto.requestdto;
 
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotNull;
 import lombok.Data;
 import java.math.BigDecimal;
 
@@ -12,6 +13,7 @@ public class ApartmentRequestDto {
     @NotBlank
     private String title;
 
+    @NotNull
     @Valid
     private UserRequestDto owner;
 

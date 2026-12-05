@@ -86,7 +86,9 @@ public class NotificationEventHandler {
         Сумма бронирования: %s THB<br><br>
         """.formatted(event.ownerName(), event.guestName(), event.bookingCode(), event.checkIn(), event.checkOut(), event.price());
 
-        emailSender.sendPlain(event.ownerEmail(), subjectOwner, messageOwner);
+        if (event.ownerEmail() != null && !event.ownerEmail().isBlank()) {
+            emailSender.sendPlain(event.ownerEmail(), subjectOwner, messageOwner);
+        }
 
         if(event.guestEmail() != null && !event.guestEmail().isBlank()) {
             emailSender.sendPlain(event.guestEmail(), subjectGuest, messageGuest);

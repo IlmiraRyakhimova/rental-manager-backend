@@ -10,14 +10,14 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 public class OutboxWriter {
 
-    private final OutboxMessageRepository repository;
+    private final OutboxEventRepository repository;
     private final ObjectMapper objectMapper;
 
     @Transactional
-    public void write(String topic, String key, Object payload) {
+    public void write(String aggregateType, String aggregateId, String eventType, Object payload) {
         try {
             String json = objectMapper.writeValueAsString(payload);
-            repository.save(new OutboxMessage(topic, key, payload.getClass().getName(), json));
+            repository.save(new OutboxEvent(aggregateType, aggregateId, eventType, json));
         } catch (JsonProcessingException e) {
             throw new IllegalStateException("Не удалось сериализовать сообщение для outbox", e);
         }
