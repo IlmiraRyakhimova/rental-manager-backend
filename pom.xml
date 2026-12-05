@@ -20,6 +20,7 @@
         <module>controller-logging-spring-boot-starter</module>
         <module>main-service</module>
         <module>notification-service</module>
+        <module>geocoding-service</module>
     </modules>
 
     <properties>

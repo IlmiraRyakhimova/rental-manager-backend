@@ -1,4 +1,5 @@
-package com.rental.manager.dto.responsedto;
+package com.rental.geocoding.dto;
+
 
 import lombok.AllArgsConstructor;
 import lombok.Data;
@@ -8,7 +9,7 @@ import lombok.NoArgsConstructor;
 @NoArgsConstructor
 @AllArgsConstructor
 public class AddressSuggestionDto {
-    
+
     private String displayName;
     private String country;
     private String city;
@@ -19,3 +20,4 @@ public class AddressSuggestionDto {
     private Double longitude;
     private String placeId;
 }
+

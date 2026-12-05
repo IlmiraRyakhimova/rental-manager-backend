@@ -1,7 +1,8 @@
-package com.rental.manager.service;
+package com.rental.geocoding.service;
 
-import com.rental.manager.dto.responsedto.AddressSuggestionDto;
-import com.rental.manager.dto.responsedto.GeocodingResponseDto;
+
+import com.rental.geocoding.dto.AddressSuggestionDto;
+import com.rental.geocoding.dto.GeocodingResponseDto;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.ParameterizedTypeReference;
@@ -9,35 +10,37 @@ import org.springframework.stereotype.Service;
 import org.springframework.web.reactive.function.client.WebClient;
 import reactor.core.publisher.Mono;
 
+import io.netty.resolver.DefaultAddressResolverGroup;
+import org.springframework.http.client.reactive.ReactorClientHttpConnector;
+import reactor.netty.http.client.HttpClient;
 import java.time.Duration;
 import java.util.List;
 import java.util.stream.Collectors;
 
-/**
- * Сервис для работы с геокодированием адресов через Nominatim (OpenStreetMap)
- */
+
 @Slf4j
 @Service
 public class GeocodingService {
 
     private final WebClient webClient;
 
-    @Value("${geocoding.nominatim.url:https://nominatim.openstreetmap.org}")
-    private String nominatimUrl;
+    @Value("${geocoding.nominatim.language:en}")
+    private String language;
 
     @Value("${geocoding.nominatim.user-agent:RentalManagerApp/1.0}")
     private String userAgent;
 
-    public GeocodingService(WebClient.Builder webClientBuilder) {
-        this.webClient = webClientBuilder.build();
+    public GeocodingService(WebClient.Builder webClientBuilder, @Value("${geocoding.nominatim.url}") String nominatimUrl) {
+        HttpClient httpClient = HttpClient.create()
+                .resolver(DefaultAddressResolverGroup.INSTANCE);
+
+        this.webClient = webClientBuilder
+                .baseUrl(nominatimUrl)
+                .clientConnector(new ReactorClientHttpConnector(httpClient))
+                .build();
     }
 
-    /**
-     * Поиск адресов по запросу
-     *
-     * @param query поисковый запрос (например, "Москва, Тверская 10")
-     * @return список найденных адресов
-     */
+
     public List<AddressSuggestionDto> searchAddress(String query) {
         if (query == null || query.trim().isEmpty()) {
             return List.of();
@@ -46,13 +49,12 @@ public class GeocodingService {
         try {
             List<GeocodingResponseDto> results = webClient.get()
                     .uri(uriBuilder -> uriBuilder
-                            .scheme("https")
-                            .host("nominatim.openstreetmap.org")
                             .path("/search")
                             .queryParam("q", query)
                             .queryParam("format", "json")
                             .queryParam("addressdetails", "1")
                             .queryParam("limit", "10")
+                            .queryParam("accept-language", language)
                             .build())
                     .header("User-Agent", userAgent)
                     .retrieve()
@@ -78,13 +80,7 @@ public class GeocodingService {
         }
     }
 
-    /**
-     * Поиск адреса по координатам (обратное геокодирование)
-     *
-     * @param latitude широта
-     * @param longitude долгота
-     * @return найденный адрес или null
-     */
+
     public AddressSuggestionDto reverseGeocode(Double latitude, Double longitude) {
         if (latitude == null || longitude == null) {
             return null;
@@ -93,13 +89,12 @@ public class GeocodingService {
         try {
             GeocodingResponseDto result = webClient.get()
                     .uri(uriBuilder -> uriBuilder
-                            .scheme("https")
-                            .host("nominatim.openstreetmap.org")
                             .path("/reverse")
                             .queryParam("lat", latitude)
                             .queryParam("lon", longitude)
                             .queryParam("format", "json")
                             .queryParam("addressdetails", "1")
+                            .queryParam("accept-language", language)
                             .build())
                     .header("User-Agent", userAgent)
                     .retrieve()
@@ -119,35 +114,20 @@ public class GeocodingService {
         }
     }
 
-    /**
-     * Получение координат по адресу
-     *
-     * @param address полный адрес
-     * @return координаты или null
-     */
+
     public AddressSuggestionDto getCoordinates(String address) {
         List<AddressSuggestionDto> results = searchAddress(address);
         return results.isEmpty() ? null : results.get(0);
     }
 
-    /**
-     * Валидация адреса
-     *
-     * @param country страна
-     * @param city город
-     * @param street улица
-     * @param houseNumber номер дома
-     * @return true если адрес существует
-     */
+
     public boolean validateAddress(String country, String city, String street, String houseNumber) {
         String query = String.format("%s, %s, %s %s", country, city, street, houseNumber);
         List<AddressSuggestionDto> results = searchAddress(query);
         return !results.isEmpty();
     }
 
-    /**
-     * Маппинг ответа Nominatim в DTO
-     */
+
     private AddressSuggestionDto mapToSuggestion(GeocodingResponseDto response) {
         AddressSuggestionDto suggestion = new AddressSuggestionDto();
         suggestion.setDisplayName(response.getDisplayName());
@@ -165,13 +145,12 @@ public class GeocodingService {
         if (response.getAddress() != null) {
             GeocodingResponseDto.AddressDetails addr = response.getAddress();
             suggestion.setCountry(addr.getCountry());
-            
-            // Город может быть в разных полях
+
             String city = addr.getCity();
             if (city == null) city = addr.getTown();
             if (city == null) city = addr.getVillage();
             suggestion.setCity(city);
-            
+
             suggestion.setStreet(addr.getRoad());
             suggestion.setHouseNumber(addr.getHouseNumber());
             suggestion.setPostalCode(addr.getPostcode());
@@ -180,3 +159,4 @@ public class GeocodingService {
         return suggestion;
     }
 }
+
