@@ -89,7 +89,7 @@ public class ApartmentServiceImpl implements ApartmentService {
                     EventContract.USER_AGGREGATE,
                     savedOwner.getId().toString(),
                     EventContract.OWNER_ACCOUNT_CREATED,
-                    new OwnerAccountCreated(savedOwner.getId().toString(), savedOwner.getEmail(), savedOwner.getName(), link)
+                    new OwnerAccountCreated(savedOwner.getId().toString(), savedOwner.getEmail(), savedOwner.getName(), link, savedOwner.getPhoneNumber())
             );
 
 
