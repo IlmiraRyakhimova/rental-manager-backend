@@ -66,7 +66,7 @@ public class AuthServiceImpl implements AuthService {
                 EventContract.USER_AGGREGATE,
                 user.getId().toString(),
                 EventContract.USER_REGISTERED,
-                new UserRegistered(user.getId().toString(), user.getEmail(), user.getName(), link)
+                new UserRegistered(user.getId().toString(), user.getEmail(), user.getName(), link, user.getPhoneNumber(), user.getRole().name())
         );
 
         AuthResponseDto response = new AuthResponseDto();
@@ -162,7 +162,7 @@ public class AuthServiceImpl implements AuthService {
                 EventContract.USER_AGGREGATE,
                 user.getId().toString(),
                 EventContract.USER_REGISTERED,
-                new UserRegistered(user.getId().toString(), user.getEmail(), user.getName(), link)
+                new UserRegistered(user.getId().toString(), user.getEmail(), user.getName(), link, user.getPhoneNumber(), user.getRole().name())
         );
 
     }
@@ -199,7 +199,7 @@ public class AuthServiceImpl implements AuthService {
                 EventContract.USER_AGGREGATE,
                 user.getId().toString(),
                 EventContract.OWNER_ACCOUNT_CREATED,
-                new OwnerAccountCreated(user.getId().toString(), user.getEmail(), user.getName(), link)
+                new OwnerAccountCreated(user.getId().toString(), user.getEmail(), user.getName(), link, user.getPhoneNumber())
         );
     }
 
