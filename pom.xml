@@ -21,6 +21,7 @@
         <module>main-service</module>
         <module>notification-service</module>
         <module>geocoding-service</module>
+        <module>auth-service</module>
     </modules>
 
     <properties>

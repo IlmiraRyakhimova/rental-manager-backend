@@ -1,6 +1,6 @@
 spring:
   datasource:
-    url: ${SPRING_DATASOURCE_URL:jdbc:postgresql://localhost:5432/rental_manager}
+    url: ${MAIN_DB_URL:jdbc:postgresql://localhost:5434/rental_manager}
     username: ${DB_USERNAME}
     password: ${DB_PASSWORD}
   jpa:

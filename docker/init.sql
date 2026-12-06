@@ -1,1 +1,2 @@
 CREATE DATABASE notification;
+CREATE DATABASE auth;
